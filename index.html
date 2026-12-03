@@ -3,284 +3,203 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3D Soccer</title>
+  <title>3D Soccer — Competitive 11v11</title>
   <style>
     * { box-sizing: border-box; }
-    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
-    body { background: #7eb0d7; font-family: system-ui, -apple-system, sans-serif; }
-    canvas { display: block; }
-    #hud {
-      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
-      z-index: 10; min-width: 290px; padding: 10px 18px 8px;
-      text-align: center; color: white; border-radius: 12px;
-      background: rgba(8, 18, 28, .82); border: 1px solid rgba(255,255,255,.18);
-      box-shadow: 0 6px 24px rgba(0,0,0,.28); pointer-events: none;
-    }
-    #score { font-size: 30px; font-weight: 900; letter-spacing: 3px; }
-    #playerScore { color: #64b7ff; } #aiScore { color: #ff6969; }
-    #target { margin-top: 2px; font-size: 11px; letter-spacing: 2px; opacity: .75; }
-    #controls {
-      position: fixed; left: 14px; bottom: 14px; z-index: 10;
-      padding: 9px 12px; color: white; border-radius: 9px;
-      background: rgba(8,18,28,.78); font-size: 13px;
-    }
-    #message {
-      display: none; position: fixed; inset: 0; z-index: 20;
-      align-items: center; justify-content: center; text-align: center;
-      color: white; background: rgba(5,12,18,.58);
-      font-size: clamp(38px, 7vw, 76px); font-weight: 900;
-      text-shadow: 0 4px 18px #000; pointer-events: none;
-    }
+    html, body { width:100%; height:100%; margin:0; overflow:hidden; }
+    body { background:#89b7da; font-family:system-ui,-apple-system,sans-serif; }
+    canvas { display:block; }
+    #hud { position:fixed; z-index:5; top:14px; left:50%; transform:translateX(-50%); min-width:290px; padding:10px 18px 8px; text-align:center; color:white; border:1px solid #ffffff30; border-radius:12px; background:#08121cda; box-shadow:0 6px 24px #0005; pointer-events:none; }
+    #score { font-size:30px; font-weight:900; letter-spacing:3px; }
+    #playerScore { color:#64b7ff; } #aiScore { color:#ff6969; }
+    #target { margin-top:2px; font-size:11px; letter-spacing:2px; opacity:.8; }
+    #controls { position:fixed; z-index:5; left:14px; bottom:14px; max-width:calc(100vw - 28px); padding:9px 12px; color:white; border-radius:9px; background:#08121cce; font-size:13px; }
+    #status { position:fixed; z-index:5; right:14px; bottom:14px; padding:9px 12px; color:#fff; border-radius:9px; background:#08121cce; font-size:13px; }
+    #message { display:none; position:fixed; z-index:10; inset:0; align-items:center; justify-content:center; text-align:center; color:white; background:#050c1299; font-size:clamp(38px,7vw,76px); font-weight:900; text-shadow:0 4px 18px #000; pointer-events:none; }
     #message small { display:block; margin-top:12px; font-size:18px; font-weight:600; }
+    @media(max-width:700px){#status{bottom:62px;left:14px;right:auto} #controls{font-size:11px}}
   </style>
 </head>
 <body>
-  <div id="hud">
-    <div id="score"><span id="playerScore">0</span>&nbsp;—&nbsp;<span id="aiScore">0</span></div>
-    <div id="target">FIRST TO 5 WINS</div>
-  </div>
-  <div id="controls"><b>WASD</b> move · <b>Shift</b> sprint · <b>E</b> pass · <b>Space</b> shoot · <b>R</b> reset</div>
+  <div id="hud"><div id="score"><span id="playerScore">0</span>&nbsp;—&nbsp;<span id="aiScore">0</span></div><div id="target">FIRST TO 5 WINS</div></div>
+  <div id="controls"><b>WASD</b> move · <b>Shift</b> sprint · <b>E</b> pass · <b>Space</b> shoot · <b>Q</b> switch player · <b>R</b> restart</div>
+  <div id="status">Blue attacks ↑ · Teammates play automatically</div>
   <div id="message"></div>
 
   <script type="module">
-    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js";
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js';
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x89b7da);
-    scene.fog = new THREE.Fog(0x89b7da, 95, 180);
-
-    const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 300);
-    camera.position.set(0, 42, 58);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    scene.fog = new THREE.Fog(0x89b7da, 105, 190);
+    const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, .1, 300);
+    camera.position.set(0, 43, 58);
+    const renderer = new THREE.WebGLRenderer({antialias:true});
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     document.body.appendChild(renderer.domElement);
-
     scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x466b35, 2.2));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.8);
-    sun.position.set(-35, 65, 30);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = sun.shadow.camera.bottom = -55;
-    sun.shadow.camera.right = sun.shadow.camera.top = 55;
-    scene.add(sun);
+    const sun = new THREE.DirectionalLight(0xffffff, 2.7);
+    sun.position.set(-35, 65, 30); sun.castShadow = true;
+    sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-55; sun.shadow.camera.right=55; sun.shadow.camera.top=55; sun.shadow.camera.bottom=-55; scene.add(sun);
 
-    const fieldW = 52, fieldL = 76;
-    const left = -fieldW / 2, right = fieldW / 2, bottom = -fieldL / 2, top = fieldL / 2;
-    const goalW = 6.2;
+    const FIELD_W=52, FIELD_L=76, LEFT=-26, RIGHT=26, BOTTOM=-38, TOP=38, GOAL_W=6.2, BALL_R=.68;
+    const pitch=new THREE.Mesh(new THREE.PlaneGeometry(FIELD_W,FIELD_L),new THREE.MeshStandardMaterial({color:0x318b4f,roughness:1}));
+    pitch.rotation.x=-Math.PI/2; pitch.receiveShadow=true; scene.add(pitch);
+    for(let i=0;i<12;i++){const m=new THREE.Mesh(new THREE.PlaneGeometry(FIELD_W,FIELD_L/12),new THREE.MeshStandardMaterial({color:i%2?0x348f50:0x2d8047,roughness:1}));m.rotation.x=-Math.PI/2;m.position.set(0,.008,BOTTOM+(i+.5)*FIELD_L/12);m.receiveShadow=true;scene.add(m);}
+    function line(points){const g=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(p[0],.026,p[1])));scene.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0xffffff})));}
+    function rect(w,l,x,z){line([[x-w/2,z-l/2],[x+w/2,z-l/2],[x+w/2,z+l/2],[x-w/2,z+l/2],[x-w/2,z-l/2]]);}
+    rect(FIELD_W,FIELD_L,0,0); line([[LEFT,0],[RIGHT,0]]); rect(22,16,0,BOTTOM+8);rect(22,16,0,TOP-8);rect(10,6,0,BOTTOM+3);rect(10,6,0,TOP-3);
+    const circle=new THREE.Mesh(new THREE.RingGeometry(8,8.18,64),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide}));circle.rotation.x=-Math.PI/2;circle.position.y=.03;scene.add(circle);
+    const spotMat=new THREE.MeshBasicMaterial({color:0xffffff});for(const z of [-29,0,29]){const dot=new THREE.Mesh(new THREE.CircleGeometry(.22,16),spotMat);dot.rotation.x=-Math.PI/2;dot.position.set(0,.035,z);scene.add(dot);}
 
-    const pitch = new THREE.Mesh(
-      new THREE.PlaneGeometry(fieldW, fieldL),
-      new THREE.MeshStandardMaterial({ color: 0x318b4f, roughness: 1 })
-    );
-    pitch.rotation.x = -Math.PI / 2;
-    pitch.receiveShadow = true;
-    scene.add(pitch);
+    const standsMat=new THREE.MeshStandardMaterial({color:0x263645,roughness:.8});
+    for(const z of [BOTTOM-9,TOP+9]){const s=new THREE.Mesh(new THREE.BoxGeometry(FIELD_W+20,8,12),standsMat);s.position.set(0,4,z);s.receiveShadow=true;scene.add(s);}
+    for(const x of [LEFT-9,RIGHT+9]){const s=new THREE.Mesh(new THREE.BoxGeometry(12,8,FIELD_L+12),standsMat);s.position.set(x,4,0);s.receiveShadow=true;scene.add(s);}
+    function makeGoal(z){const g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0xf8f8f8,roughness:.35});for(const x of [-GOAL_W,GOAL_W]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,7,12),mat);p.position.set(x,3.5,z);p.castShadow=true;g.add(p);}const b=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,GOAL_W*2,12),mat);b.rotation.z=Math.PI/2;b.position.set(0,7,z);b.castShadow=true;g.add(b);const net=new THREE.Mesh(new THREE.BoxGeometry(GOAL_W*2,6.8,3),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:.2}));net.position.set(0,3.4,z+(z<0?-1.5:1.5));g.add(net);scene.add(g);}
+    makeGoal(BOTTOM);makeGoal(TOP);
 
-    for (let i = 0; i < 12; i++) {
-      const stripe = new THREE.Mesh(
-        new THREE.PlaneGeometry(fieldW, fieldL / 12),
-        new THREE.MeshStandardMaterial({ color: i % 2 ? 0x348f50 : 0x2d8047, roughness: 1 })
-      );
-      stripe.rotation.x = -Math.PI / 2;
-      stripe.position.set(0, .008, bottom + (i + .5) * fieldL / 12);
-      stripe.receiveShadow = true;
-      scene.add(stripe);
-    }
-
-    function line(points) {
-      const geometry = new THREE.BufferGeometry().setFromPoints(points.map(p => new THREE.Vector3(p[0], .025, p[1])));
-      scene.add(new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0xffffff })));
-    }
-    function rect(w, l, x, z) {
-      line([[x-w/2,z-l/2],[x+w/2,z-l/2],[x+w/2,z+l/2],[x-w/2,z+l/2],[x-w/2,z-l/2]]);
-    }
-    rect(fieldW, fieldL, 0, 0);
-    line([[left,0],[right,0]]);
-    const center = new THREE.Mesh(new THREE.RingGeometry(8,8.18,64), new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,transparent:true,opacity:.95}));
-    center.rotation.x = -Math.PI/2; center.position.y=.03; scene.add(center);
-    rect(22,16,0,bottom+8); rect(22,16,0,top-8);
-    rect(10,6,0,bottom+3); rect(10,6,0,top-3);
-
-    function stadium() {
-      const standMat = new THREE.MeshStandardMaterial({color:0x263645,roughness:.8});
-      for (const z of [-fieldL/2-9, fieldL/2+9]) {
-        const stand = new THREE.Mesh(new THREE.BoxGeometry(fieldW+20,8,12),standMat);
-        stand.position.set(0,4,z); stand.receiveShadow=true; scene.add(stand);
-      }
-      for (const x of [-fieldW/2-9,fieldW/2+9]) {
-        const stand = new THREE.Mesh(new THREE.BoxGeometry(12,8,fieldL+12),standMat);
-        stand.position.set(x,4,0); stand.receiveShadow=true; scene.add(stand);
-      }
-    }
-    stadium();
-
-    function makeGoal(z) {
-      const g = new THREE.Group();
-      const mat = new THREE.MeshStandardMaterial({color:0xf8f8f8,roughness:.35});
-      for (const x of [-goalW,goalW]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,7,12),mat);
-        post.position.set(x,3.5,z); post.castShadow=true; g.add(post);
-      }
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,goalW*2,12),mat);
-      bar.rotation.z=Math.PI/2; bar.position.set(0,7,z); bar.castShadow=true; g.add(bar);
-      const net = new THREE.Mesh(
-        new THREE.BoxGeometry(goalW*2,6.8,3),
-        new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:.22})
-      );
-      net.position.set(0,3.4,z+(z<0?-1.5:1.5)); g.add(net);
-      scene.add(g);
-    }
-    makeGoal(bottom); makeGoal(top);
-
-    const keys = new Set();
-    const skin = new THREE.MeshStandardMaterial({color:0xb97950,roughness:.85});
-    const shoe = new THREE.MeshStandardMaterial({color:0x17191d,roughness:.65});
-
-    function limb(radius,length,mat) {
-      const pivot=new THREE.Group();
-      const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(radius,length,4,8),mat);
-      mesh.position.y=-length/2; mesh.castShadow=true; pivot.add(mesh); return pivot;
-    }
-
-    function makePlayer(teamColor, number) {
-      const p=new THREE.Group(); p.userData.walk=0; p.userData.kick=0; p.userData.team=teamColor;
-      const jersey=new THREE.MeshStandardMaterial({color:teamColor,roughness:.7});
-      const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.62,1.05,6,12),jersey);
-      torso.position.y=2.35; torso.castShadow=true; p.add(torso);
-      const shorts=new THREE.Mesh(new THREE.BoxGeometry(1.05,.5,.58),new THREE.MeshStandardMaterial({color:teamColor===0x168cff?0x0d315d:0x651414,roughness:.8}));
-      shorts.position.y=1.48; shorts.castShadow=true; p.add(shorts);
-      const head=new THREE.Mesh(new THREE.SphereGeometry(.42,20,16),skin); head.position.y=3.45; head.castShadow=true; p.add(head);
-      const hair=new THREE.Mesh(new THREE.SphereGeometry(.43,16,8,0,Math.PI*2,0,Math.PI*.48),new THREE.MeshStandardMaterial({color:0x302018,roughness:1}));
-      hair.position.y=3.54; hair.castShadow=true; p.add(hair);
+    const skin=new THREE.MeshStandardMaterial({color:0xb97950,roughness:.85});
+    const bootMat=new THREE.MeshStandardMaterial({color:0x17191d,roughness:.65});
+    function limb(radius,length,mat){const pivot=new THREE.Group(),mesh=new THREE.Mesh(new THREE.CapsuleGeometry(radius,length,4,8),mat);mesh.position.y=-length/2;mesh.castShadow=true;pivot.add(mesh);return pivot;}
+    function makePlayer(color,number){
+      const p=new THREE.Group();p.userData={walk:0,kick:0,stamina:1,number};
+      const jersey=new THREE.MeshStandardMaterial({color,roughness:.7});
+      const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.62,1.05,6,12),jersey);torso.position.y=2.35;torso.castShadow=true;p.add(torso);
+      const shortsMat=new THREE.MeshStandardMaterial({color:color===0x168cff?0x0d315d:0x651414,roughness:.8});
+      const shorts=new THREE.Mesh(new THREE.BoxGeometry(1.05,.5,.58),shortsMat);shorts.position.y=1.48;shorts.castShadow=true;p.add(shorts);
+      const head=new THREE.Mesh(new THREE.SphereGeometry(.42,20,16),skin);head.position.y=3.45;head.castShadow=true;p.add(head);
+      const hair=new THREE.Mesh(new THREE.SphereGeometry(.43,16,8,0,Math.PI*2,0,Math.PI*.48),new THREE.MeshStandardMaterial({color:0x302018,roughness:1}));hair.position.y=3.54;p.add(hair);
       p.userData.limbs=[];
-      for (const side of [-1,1]) {
-        const arm=limb(.18,.88,skin); arm.position.set(side*.76,2.75,0); p.add(arm); p.userData.limbs.push({part:arm,phase:side<0?0:Math.PI});
-        const leg=limb(.23,.92,shorts.material); leg.position.set(side*.32,1.35,0); p.add(leg); p.userData.limbs.push({part:leg,phase:side<0?Math.PI:0});
-        const boot=new THREE.Mesh(new THREE.BoxGeometry(.42,.22,.65),shoe); boot.position.set(side*.32,.28,.16); boot.castShadow=true; p.add(boot);
-      }
+      for(const side of [-1,1]){const arm=limb(.18,.88,skin);arm.position.set(side*.76,2.75,0);p.add(arm);p.userData.limbs.push({part:arm,phase:side<0?0:Math.PI});const leg=limb(.23,.92,shortsMat);leg.position.set(side*.32,1.35,0);p.add(leg);p.userData.limbs.push({part:leg,phase:side<0?Math.PI:0});const shoe=new THREE.Mesh(new THREE.BoxGeometry(.42,.22,.65),bootMat);shoe.position.set(side*.32,.28,.16);shoe.castShadow=true;p.add(shoe);}
       return p;
     }
+    // 4-3-3: keeper, defenders, midfielders, forwards. Blue attacks toward +Z.
+    const BLUE_FORM=[[0,-35],[-19,-25],[-7,-27],[7,-27],[19,-25],[-14,-12],[0,-14],[14,-12],[-15,1],[0,8],[15,1]];
+    const RED_FORM=BLUE_FORM.map(([x,z])=>[-x,-z]);
+    const blue=[],red=[];
+    for(let i=0;i<11;i++){const a=makePlayer(0x168cff,i+1),b=makePlayer(0xf04c4c,i+1);a.position.set(BLUE_FORM[i][0],0,BLUE_FORM[i][1]);b.position.set(RED_FORM[i][0],0,RED_FORM[i][1]);scene.add(a,b);blue.push(a);red.push(b);}
+    const texCanvas=document.createElement('canvas');texCanvas.width=texCanvas.height=256;const tc=texCanvas.getContext('2d');tc.fillStyle='#fff';tc.fillRect(0,0,256,256);tc.fillStyle='#20252a';for(const [x,y] of [[128,128],[35,50],[220,55],[42,205],[210,205]]){tc.beginPath();tc.arc(x,y,24,0,Math.PI*2);tc.fill();}const ballTex=new THREE.CanvasTexture(texCanvas);ballTex.colorSpace=THREE.SRGBColorSpace;
+    const ball=new THREE.Mesh(new THREE.SphereGeometry(BALL_R,32,24),new THREE.MeshStandardMaterial({map:ballTex,roughness:.45}));ball.castShadow=true;scene.add(ball);
+    const ballVelocity=new THREE.Vector3(), keys=new Set();
+    let scoreBlue=0,scoreRed=0,gameOver=false,selected=9,owner=null,lastAction=0,shotCharge=0;
+    const scoreBlueEl=document.querySelector('#playerScore'),scoreRedEl=document.querySelector('#aiScore'),message=document.querySelector('#message'),status=document.querySelector('#status');
+    function controlled(){return blue[selected];}
+    function resetPositions(){blue.forEach((p,i)=>p.position.set(BLUE_FORM[i][0],0,BLUE_FORM[i][1]));red.forEach((p,i)=>p.position.set(RED_FORM[i][0],0,RED_FORM[i][1]));ball.position.set(0,BALL_R,0);ballVelocity.set(0,0,0);owner=null;}
+    function resetMatch(){scoreBlue=scoreRed=0;gameOver=false;selected=9;scoreBlueEl.textContent=scoreRedEl.textContent='0';message.style.display='none';resetPositions();}
+    function clamp(p){p.position.x=THREE.MathUtils.clamp(p.position.x,LEFT+1.3,RIGHT-1.3);p.position.z=THREE.MathUtils.clamp(p.position.z,BOTTOM+1.3,TOP-1.3);}
+    function animateLimbs(p,moving,dt){p.userData.walk+=dt*(moving?11:2);const swing=moving?.48:.035;for(const limb of p.userData.limbs)limb.part.rotation.x=Math.sin(p.userData.walk+limb.phase)*swing;}
+    function closest(team,from=ball.position){let idx=0,best=Infinity;team.forEach((p,i)=>{const d=p.position.distanceTo(from);if(d<best){best=d;idx=i;}});return idx;}
+    function setFacing(p,target){const dx=target.x-p.position.x,dz=target.z-p.position.z;if(Math.hypot(dx,dz)>.1)p.rotation.y=Math.atan2(dx,dz);}
+    function approach(p,target,speed,dt){const d=new THREE.Vector3(target.x-p.position.x,0,target.z-p.position.z);const len=d.length();if(len>.3){d.normalize();p.position.addScaledVector(d,Math.min(speed*dt,len));setFacing(p,target);}clamp(p);animateLimbs(p,len>.4,dt);}
+    function forwardFor(team){return team===blue?1:-1;}
+    function attackGoal(team){return team===blue?TOP:BOTTOM;}
 
-    const teamBlue=[], teamRed=[];
-    const blueStart=[
-      [0,-33],[0,-24],[-12,-19],[12,-19],[-20,-8],[20,-8],[-13,5],[13,5],[-7,-10],[7,-10],[0,13]
-    ];
-    const redStart=[
-      [0,33],[0,24],[-12,19],[12,19],[-20,8],[20,8],[-13,-5],[13,-5],[-7,10],[7,10],[0,-13]
-    ];
-
-    for(let i=0;i<11;i++){
-      const blue=makePlayer(0x168cff,i+1); blue.position.set(...blueStart[i],0); blue.position.z=blueStart[i][1]; scene.add(blue); teamBlue.push(blue);
-      const red=makePlayer(0xf04c4c,i+1); red.position.set(redStart[i][0],0,redStart[i][1]); scene.add(red); teamRed.push(red);
+    function updateUserTeam(dt){
+      const active=controlled();const move=new THREE.Vector3(Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,Number(keys.has('KeyS'))-Number(keys.has('KeyW')));const running=move.lengthSq()>0;
+      if(running){move.normalize();const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');const speed=sprint&&active.userData.stamina>.08?15:10.5;active.position.addScaledVector(move,speed*dt);active.userData.stamina=THREE.MathUtils.clamp(active.userData.stamina+(sprint?-.24:.12)*dt,0,1);setFacing(active,{x:active.position.x+move.x,z:active.position.z+move.z});}else active.userData.stamina=Math.min(1,active.userData.stamina+.18*dt);
+      clamp(active);animateLimbs(active,running,dt);
+      const bluePossession=owner&&blue.includes(owner);
+      const pressIndex=closest(blue);
+      for(let i=0;i<blue.length;i++){
+        const p=blue[i];if(i===selected)continue;
+        let tx=BLUE_FORM[i][0]+ball.position.x*.22,tz=BLUE_FORM[i][1]+ball.position.z*.16;
+        if(i===0){tx=THREE.MathUtils.clamp(ball.position.x*.42,-GOAL_W+1,GOAL_W-1);tz=BOTTOM+2.6;}
+        else if(bluePossession){
+          // Teammates create passing lanes, overlap, and make forward runs like a football game.
+          const forward=BLUE_FORM[i][1]>0;
+          tz+=forward?2.8:-1.1;
+          if(i===pressIndex){tx=ball.position.x-1.3;tz=ball.position.z-2.2;}
+          if(i===8||i===10)tz+=4.5;
+        }else if(owner&&red.includes(owner)){
+          // Closest defender presses; the rest compact and protect the middle.
+          if(i===pressIndex){tx=owner.position.x;tz=owner.position.z;}
+          else {tx*=.58;tz=BLUE_FORM[i][1]+(ball.position.z-BLUE_FORM[i][1])*.28;}
+        }else if(i===pressIndex){tx=ball.position.x;tz=ball.position.z;}
+        approach(p,{x:tx,z:tz},i===pressIndex?9.5:7.3,dt);
+      }
+      if(owner&&red.includes(owner)){
+        // Automatically control the nearest defender while the opponent has possession.
+        const n=closest(blue,owner.position);if(n!==selected)selected=n;
+      }else if(!owner){const n=closest(blue);if(blue[n].position.distanceTo(ball.position)<8&&blue[n].position.distanceTo(ball.position)<controlled().position.distanceTo(ball.position))selected=n;}
     }
 
-    const ballTextureCanvas=document.createElement('canvas'); ballTextureCanvas.width=ballTextureCanvas.height=256;
-    const bc=ballTextureCanvas.getContext('2d'); bc.fillStyle='#fff';bc.fillRect(0,0,256,256);bc.fillStyle='#20252a';
-    for(const [x,y] of [[128,128],[35,50],[220,55],[42,205],[210,205]]){bc.beginPath();bc.arc(x,y,24,0,Math.PI*2);bc.fill();}
-    const ballTexture=new THREE.CanvasTexture(ballTextureCanvas); ballTexture.colorSpace=THREE.SRGBColorSpace;
-    const ball=new THREE.Mesh(new THREE.SphereGeometry(.68,32,24),new THREE.MeshStandardMaterial({map:ballTexture,roughness:.45}));
-    ball.castShadow=true; scene.add(ball);
-
-    const ballVelocity=new THREE.Vector3();
-    let playerScore=0, aiScore=0, gameOver=false, controlledIndex=0, ballOwner=null;
-
-    window.addEventListener('keydown',e=>{keys.add(e.code);if(e.code==='KeyR')resetMatch();if(e.code==='KeyE')passBall();if(e.code==='Space')shootBall();e.preventModifier;});
-    window.addEventListener('keyup',e=>keys.delete(e.code));
-    window.addEventListener('blur',()=>keys.clear());
-
-    function resetPositions(){
-      teamBlue.forEach((p,i)=>p.position.set(blueStart[i][0],0,blueStart[i][1]));
-      teamRed.forEach((p,i)=>p.position.set(redStart[i][0],0,redStart[i][1]));
-      ball.position.set(0,.68,0); ballVelocity.set(0,0,0); ballOwner=null;
-    }
-    function resetMatch(){playerScore=0;aiScore=0;gameOver=false;controlledIndex=0;document.querySelector('#playerScore').textContent='0';document.querySelector('#aiScore').textContent='0';document.querySelector('#message').style.display='none';resetPositions();}
-
-    function clamp(p){p.position.x=THREE.MathUtils.clamp(p.position.x,left+1.3,right-1.3);p.position.z=THREE.MathUtils.clamp(p.position.z,bottom+1.3,top-1.3);}
-    function animateLegs(p,amount,dt){p.userData.walk+=dt*(amount>.1?10:2);const swing=amount>.1?.48:.04;for(const l of p.userData.limbs){l.part.rotation.x=Math.sin(p.userData.walk+l.phase)*swing;}}
-
-    function nearestTeamPlayer(team){let best=team[0],dist=Infinity;for(const p of team){const d=p.position.distanceTo(ball.position);if(d<dist){dist=d;best=p;}}return best;}
-
-    function moveControlled(dt){
-      const p=teamBlue[controlledIndex];
-      const d=new THREE.Vector3(Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,Number(keys.has('KeyS'))-Number(keys.has('KeyW')));
-      const move=d.lengthSq()>0;if(move){d.normalize();p.position.addScaledVector(d,(keys.has('ShiftLeft')||keys.has('ShiftRight')?15:10)*dt);p.rotation.y=Math.atan2(d.x,d.z);}clamp(p);animateLegs(p,move?1:0,dt);
-      if(!move){const nearest=nearestTeamPlayer(teamBlue);if(nearest!==p&&nearest.position.distanceTo(ball.position)<2.2)controlledIndex=teamBlue.indexOf(nearest);}
-    }
-
-    function teamAI(dt){
-      const redGoal=new THREE.Vector3(0,0,bottom);
-      const blueGoal=new THREE.Vector3(0,0,top);
-      for(let i=0;i<teamRed.length;i++){
-        const p=teamRed[i];let tx,tz;
-        if(i===0){tx=0;tz=bottom+2.8;} // goalkeeper
-        else{
-          const formation=redStart[i];
-          tx=formation[0]+(ball.position.x-redStart[i][0])*0.16;
-          tz=formation[1]+(ball.position.z-redStart[i][1])*0.20;
-          if(ball.position.z>0)tz+=ball.position.z*0.18;
-          if(i===nearestIndex(teamRed)){tx=ball.position.x;tz=ball.position.z-1.6;}
+    function aiTeam(team,dt){
+      const defending=owner&&team!== (blue.includes(owner)?blue:red);
+      const attacking=owner&&team=== (blue.includes(owner)?blue:red);
+      const carrier=owner;
+      const chaser=closest(team);
+      for(let i=0;i<team.length;i++){
+        const p=team[i];if(p===owner)continue;let tx,tz;
+        const formation=team===blue?BLUE_FORM[i]:RED_FORM[i];
+        if(i===0){tx=THREE.MathUtils.clamp(ball.position.x*.4,-GOAL_W+1,GOAL_W-1);tz=team===blue?BOTTOM+2.6:TOP-2.6;}
+        else if(defending&&i===chaser){tx=carrier?carrier.position.x:ball.position.x;tz=carrier?carrier.position.z:ball.position.z;}
+        else {
+          const sign=team===blue?1:-1;
+          tx=formation[0]+ball.position.x*.18;
+          tz=formation[1]+ball.position.z*.13;
+          if(attacking){tz+=sign*(i>=8?3.5:1.1);if(i===chaser){tx=ball.position.x;tz=ball.position.z-sign*2.1;}}
+          if(defending){tx*=.68;tz=formation[1]+(ball.position.z-formation[1])*.30;}
         }
-        const d=new THREE.Vector3(tx-p.position.x,0,tz-p.position.z);const dist=d.length();if(dist>.45){d.normalize();p.position.addScaledVector(d,(i===0?8.5:9.5)*dt);p.rotation.y=Math.atan2(d.x,d.z);}clamp(p);animateLegs(p,dist>.45?1:0,dt);
+        approach(p,{x:tx,z:tz},i===chaser?9:7.5,dt);
       }
-      for(let i=0;i<teamBlue.length;i++){
-        if(i===controlledIndex)continue;
-        const p=teamBlue[i];let tx=blueStart[i][0]+(ball.position.x-blueStart[i][0])*0.10;let tz=blueStart[i][1]+(ball.position.z-blueStart[i][1])*0.10;
-        if(i===0){tx=0;tz=top-2.8;}
-        if(ball.position.z<0&&i!==0){tz+=ball.position.z*.12;}
-        const d=new THREE.Vector3(tx-p.position.x,0,tz-p.position.z);if(d.length()>.35){d.normalize();p.position.addScaledVector(d,7.5*dt);p.rotation.y=Math.atan2(d.x,d.z);}clamp(p);animateLegs(p,d.length()>.35?1:0,dt);
-      }
-    }
-
-    function nearestIndex(team){let index=0,best=Infinity;team.forEach((p,i)=>{const d=p.position.distanceTo(ball.position);if(d<best){best=d;index=i;}});return index;}
-
-    function passBall(){
-      const p=teamBlue[controlledIndex];const teammates=teamBlue.filter((q,i)=>i!==controlledIndex);
-      let target=teammates[0],best=-Infinity;
-      for(const q of teammates){const forward=q.position.z-p.position.z;if(forward>best){best=forward;target=q;}}
-      const d=target.position.clone().sub(p.position).normalize();d.y=0;ball.position.copy(p.position).addScaledVector(d,2);ballVelocity.copy(d).multiplyScalar(13);
-    }
-    function shootBall(){
-      const p=teamBlue[controlledIndex];const d=new THREE.Vector3(-ball.position.x*.12,0,1).normalize();ball.position.copy(p.position).addScaledVector(d,2);ballVelocity.copy(d).multiplyScalar(18);}
-
-    function collide(team){
-      for(const p of team){
-        const d=new THREE.Vector3(ball.position.x-p.position.x,0,ball.position.z-p.position.z);const dist=d.length();const min=1.72;if(dist>=min)continue;
-        d.normalize();ball.position.copy(p.position).addScaledVector(d,min);
-        if(keys.has('Space')&&team===teamBlue){ballVelocity.copy(d).multiplyScalar(18);ballVelocity.z=Math.max(ballVelocity.z,12);}
-        else if(team===teamRed){ballVelocity.copy(d).multiplyScalar(12);ballVelocity.z=Math.min(ballVelocity.z,-12);}
-        else ballVelocity.addScaledVector(d,5);
-        ballVelocity.setLength(Math.min(ballVelocity.length(),22));
+      if(carrier&&team=== (blue.includes(carrier)?blue:red)&&carrier!==controlled()){
+        // AI ball carrier chooses a shot, forward pass, or dribble based on pressure and distance.
+        carrier.userData.kick=Math.max(0,carrier.userData.kick-dt);
+        if(carrier.userData.kick===0){
+          const goalZ=attackGoal(team),forward=forwardFor(team),distToGoal=Math.abs(goalZ-carrier.position.z);
+          const pressure=team===blue?red:red;const nearestEnemy=pressure[closest(pressure)].position.distanceTo(carrier.position);
+          if(distToGoal<24&&Math.abs(carrier.position.x)<15){kickBall(team,carrier,'shot');carrier.userData.kick=1.15;}
+          else if(nearestEnemy<2.7){const receiver=findPassTarget(team,carrier);if(receiver&&Math.random()<.78){kickBall(team,carrier,'pass',receiver);carrier.userData.kick=.85;}else carrier.userData.kick=.45;}
+          else {carrier.userData.kick=.25;}
+        }
       }
     }
 
-    function resetAfterGoal(){ball.position.set(0,.68,0);ballVelocity.set(0,0,0);teamBlue.forEach((p,i)=>p.position.set(blueStart[i][0],0,blueStart[i][1]));teamRed.forEach((p,i)=>p.position.set(redStart[i][0],0,redStart[i][1]));}
-    function end(who){gameOver=true;const m=document.querySelector('#message');m.innerHTML=(who==='YOU'?'YOU WINS!':'AI WINS!')+'<small>Press R to play again</small>';m.style.display='flex';}
-    function updateBall(dt){
-      ball.position.addScaledVector(ballVelocity,dt);ball.rotation.x+=ballVelocity.z*dt*.5;ball.rotation.z-=ballVelocity.x*dt*.5;ballVelocity.multiplyScalar(Math.pow(.985,dt*60));
-      if(ball.position.x<left+.68){ball.position.x=left+.68;ballVelocity.x=Math.abs(ballVelocity.x)*.76;}if(ball.position.x>right-.68){ball.position.x=right-.68;ballVelocity.x=-Math.abs(ballVelocity.x)*.76;}
-      const goalArea=Math.abs(ball.position.x)<goalW-.25;
-      if(!goalArea&&ball.position.z<bottom+.68){ball.position.z=bottom+.68;ballVelocity.z=Math.abs(ballVelocity.z)*.76;}if(!goalArea&&ball.position.z>top-.68){ball.position.z=top-.68;ballVelocity.z=-Math.abs(ballVelocity.z)*.76;}
-      if(goalArea&&ball.position.z<bottom-.55){aiScore++;document.querySelector('#aiScore').textContent=aiScore;if(aiScore>=5)end('AI');else resetAfterGoal();}
-      if(goalArea&&ball.position.z>top+.55){playerScore++;document.querySelector('#playerScore').textContent=playerScore;if(playerScore>=5)end('YOU');else resetAfterGoal();}
-    }
+    function findPassTarget(team,from){let best=null,bestScore=-Infinity;for(const p of team){if(p===from||p===team[0])continue;const forward=(p.position.z-from.position.z)*forwardFor(team);const gap=p.position.distanceTo(from.position);const score=forward-gap*.18+(Math.random()*.4);if(score>bestScore){bestScore=score;best=p;}}return best;}
+    function kickBall(team,from,type,target=null){const dir=target?new THREE.Vector3(target.position.x-from.position.x,0,target.position.z-from.position.z):new THREE.Vector3(-from.position.x*.17,0,forwardFor(team));dir.normalize();owner=null;ball.position.set(from.position.x+dir.x*1.65,BALL_R,from.position.z+dir.z*1.65);ballVelocity.copy(dir).multiplyScalar(type==='shot'?19:13);if(type==='shot')ballVelocity.y=1.6;}
+    function passUser(){const p=controlled();if(owner!==p){if(p.position.distanceTo(ball.position)>2.1)return;owner=p;}const target=findPassTarget(blue,p);if(target)kickBall(blue,p,'pass',target);}
+    function shootUser(){const p=controlled();if(owner!==p){if(p.position.distanceTo(ball.position)>2.1)return;owner=p;}kickBall(blue,p,'shot');}
+    function switchPlayer(){const idx=closest(blue);selected=idx;}
 
-    resetPositions();
-    let previous=performance.now();
-    function animate(now){
-      const dt=Math.min((now-previous)/1000,.033);previous=now;
-      if(!gameOver){moveControlled(dt);teamAI(dt);collide(teamBlue);collide(teamRed);updateBall(dt);}
-      const controlled=teamBlue[controlledIndex];
-      const target=new THREE.Vector3(controlled.position.x*.35,42,56+controlled.position.z*.12);
-      camera.position.lerp(target,1-Math.pow(.002,dt));camera.lookAt(controlled.position.x*.15,1,controlled.position.z*.18);
-      renderer.render(scene,camera);requestAnimationFrame(animate);
+    function onKeyDown(e){if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(keys.has(e.code))return;keys.add(e.code);if(e.code==='KeyR')resetMatch();if(e.code==='KeyE')passUser();if(e.code==='Space')shootUser();if(e.code==='KeyQ')switchPlayer();}
+    window.addEventListener('keydown',onKeyDown);window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
+
+    function updatePossession(dt){
+      if(owner){
+        const team=blue.includes(owner)?blue:red;const dir=forwardFor(team);
+        const forward=new THREE.Vector3(Math.sin(owner.rotation.y),0,Math.cos(owner.rotation.y));
+        // Possession keeps the ball close and lets the carrier dribble into open space.
+        const target=owner.position.clone().addScaledVector(forward,1.35);ball.position.set(target.x,BALL_R,target.z);
+        const userHas=team===blue&&owner===controlled();
+        const towardGoal=team===blue?1:-1;
+        if(userHas){const moving=keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD');if(moving)ball.position.addScaledVector(new THREE.Vector3(Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,Number(keys.has('KeyS'))-Number(keys.has('KeyW'))).normalize(),.22);}
+        else if(team===red||team===blue){const goalDist=Math.abs(attackGoal(team)-owner.position.z);if(goalDist>16)owner.position.z+=towardGoal*dt*1.3;}
+      } else {
+        ball.position.addScaledVector(ballVelocity,dt);ball.rotation.x+=ballVelocity.z*dt*.5;ball.rotation.z-=ballVelocity.x*dt*.5;ballVelocity.multiplyScalar(Math.pow(.986,dt*60));
+        if(ball.position.x<LEFT+BALL_R){ball.position.x=LEFT+BALL_R;ballVelocity.x=Math.abs(ballVelocity.x)*.72;}if(ball.position.x>RIGHT-BALL_R){ball.position.x=RIGHT-BALL_R;ballVelocity.x=-Math.abs(ballVelocity.x)*.72;}
+        if(ball.position.z<BOTTOM+BALL_R&&Math.abs(ball.position.x)>GOAL_W-.25){ball.position.z=BOTTOM+BALL_R;ballVelocity.z=Math.abs(ballVelocity.z)*.72;}if(ball.position.z>TOP-BALL_R&&Math.abs(ball.position.x)>GOAL_W-.25){ball.position.z=TOP-BALL_R;ballVelocity.z=-Math.abs(ballVelocity.z)*.72;}
+        if(Math.hypot(ballVelocity.x,ballVelocity.z)<.25){ballVelocity.set(0,0,0);}
+        const nearestBlue=closest(blue),nearestRed=closest(red),db=blue[nearestBlue].position.distanceTo(ball.position),dr=red[nearestRed].position.distanceTo(ball.position);
+        if(Math.min(db,dr)<1.9){owner=db<dr?blue[nearestBlue]:red[nearestRed];ballVelocity.set(0,0,0);}
+      }
+      if(owner){
+        const defendingTeam=blue.includes(owner)?red:blue;
+        for(const defender of defendingTeam){if(defender.position.distanceTo(owner.position)<1.65&&defender.userData.kick<=0){if(Math.random()<.38){owner=defender;defender.userData.kick=.65;ballVelocity.set(0,0,0);}else defender.userData.kick=.4;break;}}
+      }
+      const inGoal=Math.abs(ball.position.x)<GOAL_W-.25;
+      if(inGoal&&ball.position.z<BOTTOM-.55){score('red');}
+      if(inGoal&&ball.position.z>TOP+.55){score('blue');}
     }
+    function score(team){if(team==='blue'){scoreBlue++;scoreBlueEl.textContent=scoreBlue;}else{scoreRed++;scoreRedEl.textContent=scoreRed;}if(scoreBlue>=5||scoreRed>=5){gameOver=true;message.innerHTML=(scoreBlue>=5?'YOU WIN!':'AI WINS!')+'<small>Press R to play again</small>';message.style.display='flex';}else resetPositions();}
+
+    resetPositions();let previous=performance.now();
+    function animate(now){const dt=Math.min((now-previous)/1000,.033);previous=now;if(!gameOver){updateUserTeam(dt);aiTeam(red,dt);aiTeam(blue,dt);updatePossession(dt);status.textContent=owner?(blue.includes(owner)?(owner===controlled()?'YOU HAVE THE BALL':'BLUE TEAM POSSESSION'):'AI HAS THE BALL'):'Fight for possession · Q switches players';}
+      const p=controlled();const camTarget=new THREE.Vector3(p.position.x*.25,43,57+p.position.z*.1);camera.position.lerp(camTarget,1-Math.pow(.002,dt));camera.lookAt(p.position.x*.12,0,p.position.z*.15);renderer.render(scene,camera);requestAnimationFrame(animate);}
     requestAnimationFrame(animate);
-
     window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
   </script>
 </body>
